@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_button">Presses Home when you swipe Cover Home away, so the cover returns to its first page. It cannot read the screen.</string>
+</resources>

@@ -21,7 +21,7 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final int PICK_WALLPAPER = 1;
-    private Button overlayAccess, notificationAccess;
+    private Button overlayAccess, notificationAccess, homeAccess;
     private TextView log;
 
     @Override
@@ -63,12 +63,22 @@ public class MainActivity extends Activity {
         Switch on = new Switch(this);
         on.setText("Show on the cover after unlocking");
         on.setPadding(0, pad, 0, pad / 2);
-        bind(on, prefs, Settings.ENABLED);
+        bind(on, prefs, Settings.ENABLED, false);
         col.addView(on);
         CheckBox overlay = new CheckBox(this);
         overlay.setText("Use overlay method (try if the default flashes)");
-        bind(overlay, prefs, Settings.OVERLAY);
+        bind(overlay, prefs, Settings.OVERLAY, false);
         col.addView(overlay);
+        CheckBox home = new CheckBox(this);
+        home.setText("Swiping goes to the cover's home page, not the last app");
+        bind(home, prefs, Settings.SWIPE_HOME, true);
+        col.addView(home);
+        homeAccess = button(col, "", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }
+        });
 
         button(col, "Copy log", new View.OnClickListener() {
             @Override
@@ -94,8 +104,9 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private static void bind(CompoundButton b, final SharedPreferences p, final String key) {
-        b.setChecked(p.getBoolean(key, false));
+    private static void bind(CompoundButton b, final SharedPreferences p, final String key,
+            boolean fallback) {
+        b.setChecked(p.getBoolean(key, fallback));
         b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton v, boolean on) {
@@ -114,6 +125,8 @@ public class MainActivity extends Activity {
                 && listeners.contains(new ComponentName(this, CoverService.class).flattenToString());
         overlayAccess.setText(top ? "1. Appear on top: allowed" : "1. Allow Appear on top");
         notificationAccess.setText(notes ? "2. Notification access: allowed" : "2. Allow notification access");
+        homeAccess.setText(HomeButton.available() ? "Home button helper: on"
+                : "Home button helper (only if swiping doesn't go home)");
         log.setText(Build.MODEL + ", " + Build.DISPLAY + "\n" + EventLog.dump());
     }
 

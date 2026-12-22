@@ -26,6 +26,7 @@ import java.util.List;
 public class CoverService extends NotificationListenerService
         implements HomeView.Host, SharedPreferences.OnSharedPreferenceChangeListener {
     static final int COVER = 1;
+    static final int HOME_DELAY_MS = 350;
     private static final String BUILTIN = "com.samsung.android.hardware.display.category.BUILTIN";
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -199,6 +200,22 @@ public class CoverService extends NotificationListenerService
             EventLog.add("overlay removal: " + e);
         }
         overlay = null;
+    }
+
+    @Override
+    public void dismiss() {
+        if (!Settings.prefs(this).getBoolean(Settings.SWIPE_HOME, true)) {
+            hideOverlay();
+            return;
+        }
+        HomeButton.goHome(this);
+        final View swiped = overlay;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (overlay == swiped) hideOverlay();
+            }
+        }, HOME_DELAY_MS);
     }
 
     @Override

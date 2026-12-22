@@ -20,6 +20,10 @@ import java.util.Locale;
 
 class HomeView extends View implements NowPlaying.Listener, SharedPreferences.OnSharedPreferenceChangeListener {
     interface Host {
+        /** Swiped away. */
+        void dismiss();
+
+        /** Something else was opened on the cover and must stay in front. */
         void close();
     }
 
@@ -149,7 +153,7 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
                     now.seek(seekTo);
                     seeking = false;
                 } else if (Math.hypot(x - downX, y - downY) > 48 * unit()) {
-                    host.close();
+                    host.dismiss();
                 } else {
                     tap(x, y);
                 }

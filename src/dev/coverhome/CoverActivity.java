@@ -58,6 +58,22 @@ public class CoverActivity extends Activity implements HomeView.Host {
     }
 
     @Override
+    public void dismiss() {
+        if (!Settings.prefs(this).getBoolean(Settings.SWIPE_HOME, true)) {
+            close();
+            return;
+        }
+        HomeButton.goHome(this);
+        // Finishing straight away would uncover the last app before Home arrives.
+        getWindow().getDecorView().postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                close();
+            }
+        }, CoverService.HOME_DELAY_MS);
+    }
+
+    @Override
     public void close() {
         finish();
         overridePendingTransition(0, 0);
