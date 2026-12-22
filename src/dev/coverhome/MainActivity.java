@@ -73,6 +73,10 @@ public class MainActivity extends Activity {
         home.setText("Swiping goes to the cover's home page, not the last app");
         bind(home, prefs, Settings.SWIPE_HOME, true);
         col.addView(home);
+        CheckBox swap = new CheckBox(this);
+        swap.setText("Swap the two outer player buttons");
+        bind(swap, prefs, Settings.SWAP_SIDES, false);
+        col.addView(swap);
         homeAccess = button(col, "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {

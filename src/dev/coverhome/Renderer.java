@@ -15,6 +15,7 @@ import java.util.Locale;
 final class Renderer {
     final RectF clock = new RectF(), battery = new RectF(), pill = new RectF(), seek = new RectF(), track = new RectF();
     final RectF prev = new RectF(), play = new RectF(), next = new RectF();
+    final RectF left = new RectF(), right = new RectF(), song = new RectF();
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint image = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -30,7 +31,7 @@ final class Renderer {
         w = width;
         h = height;
         u = Math.min(w, h) / 360f;
-        for (RectF r : new RectF[]{clock, battery, pill, seek, track, prev, play, next}) r.set(0, 0, 0, 0);
+        for (RectF r : new RectF[]{clock, battery, pill, seek, track, prev, play, next, left, right, song}) r.set(0, 0, 0, 0);
         c.drawColor(0xFF000000);
         Bitmap back = s.music && s.art != null ? s.art : s.wallpaper;
         if (back != null) cover(c, back);
@@ -77,63 +78,107 @@ final class Renderer {
         return s.substring(0, n).trim() + "\u2026";
     }
 
+    /** Centre line of the buttons; everything else in the player is stacked upwards from it. */
+    private float buttonLine(Scene s) {
+        float y = h - 55 * u;
+        for (Rect cut : s.cutouts) {
+            boolean wide = cut.right - cut.left > w * 0.45f;
+            if (wide && cut.top > h / 2) y = Math.min(y, cut.top - 35 * u);
+        }
+        return y;
+    }
+
+    private float songTop(Scene s) {
+        return buttonLine(s) - 163 * u;
+    }
+
     private void drawMusic(Canvas c, Scene s) {
         if (scrimFor != (int) h) {
             scrimFor = (int) h;
-            scrim.setShader(new LinearGradient(0, h * 0.38f, 0, h, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));
+            scrim.setShader(new LinearGradient(0, h * 0.15f, 0, h * 0.75f, 0x33000000, 0xB3000000,
+                    Shader.TileMode.CLAMP));
         }
-        c.drawRect(0, h * 0.38f, w, h, scrim);
+        c.drawRect(0, 0, w, h, scrim);
 
-        float bottom = h - 24 * u;
-        float cy = bottom - 34 * u;
-        float barY = cy - 62 * u;
-        float titleY = barY - 44 * u;
-
-        float[] b = band(titleY - 24 * u, titleY + 26 * u, s);
-        label(24, 0xFFFFFFFF, bold, Paint.Align.LEFT);
-        c.drawText(fit(s.title, b[1] - b[0]), b[0], titleY, text);
-        label(16, 0xCCFFFFFF, Typeface.DEFAULT, Paint.Align.LEFT);
-        c.drawText(fit(s.artist, b[1] - b[0]), b[0], titleY + 22 * u, text);
+        float cy = buttonLine(s), barY = cy - 78 * u, titleY = cy - 138 * u, mid = w / 2;
+        float max = w - 48 * u;
+        label(28, 0xFFFFFFFF, bold, Paint.Align.CENTER);
+        float titleW = text.measureText(s.title);
+        if (titleW > max) text.setTextSize(Math.max(22 * u, 28 * u * max / titleW));
+        c.drawText(fit(s.title, max), mid, titleY, text);
+        titleW = Math.min(max, text.measureText(s.title));
+        label(18, 0xE6FFFFFF, bold, Paint.Align.CENTER);
+        c.drawText(fit(s.artist, max), mid, titleY + 28 * u, text);
+        float songW = Math.max(120 * u, Math.max(titleW, Math.min(max, text.measureText(s.artist)))) / 2 + 12 * u;
+        song.set(mid - songW, songTop(s), mid + songW, titleY + 38 * u);
 
         if (s.duration > 0) {
-            b = band(barY - 8 * u, barY + 20 * u, s);
-            float p = Math.max(0, Math.min(1, (float) s.position / s.duration));
-            float x = b[0] + (b[1] - b[0]) * p;
-            track.set(b[0], barY - 2 * u, b[1], barY + 2 * u);
-            seek.set(b[0] - 16 * u, barY - 18 * u, b[1] + 16 * u, barY + 18 * u);
-            fill.setColor(0x55FFFFFF);
-            c.drawRoundRect(track, 2 * u, 2 * u, fill);
+            float x0 = 24 * u, x1 = w - 24 * u;
+            float x = x0 + (x1 - x0) * Math.max(0, Math.min(1, (float) s.position / s.duration));
+            track.set(x0, barY - 4 * u, x1, barY + 4 * u);
+            seek.set(0, barY - 20 * u, w, barY + 18 * u);
+            fill.setColor(0x59FFFFFF);
+            c.drawRoundRect(track, 4 * u, 4 * u, fill);
             fill.setColor(0xFFFFFFFF);
-            dst.set(b[0], barY - 2 * u, x, barY + 2 * u);
-            c.drawRoundRect(dst, 2 * u, 2 * u, fill);
-            c.drawCircle(x, barY, 6 * u, fill);
-            label(12, 0xCCFFFFFF, Typeface.DEFAULT, Paint.Align.LEFT);
-            c.drawText(time(s.position), b[0], barY + 20 * u, text);
+            dst.set(x0, barY - 4 * u, x, barY + 4 * u);
+            c.drawRoundRect(dst, 4 * u, 4 * u, fill);
+            c.drawCircle(x, barY, 11 * u, fill);
+            fill.setColor(s.tint);
+            c.drawCircle(x, barY, 8 * u, fill);
+            label(15, 0xFFFFFFFF, bold, Paint.Align.LEFT);
+            c.drawText(time(s.position), x0, barY + 27 * u, text);
             text.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(time(s.duration), b[1], barY + 20 * u, text);
+            c.drawText(time(s.duration), x1, barY + 27 * u, text);
         }
 
-        b = band(cy - 28 * u, cy + 28 * u, s);
-        float cx = (b[0] + b[1]) / 2, gap = Math.min(92 * u, (b[1] - b[0]) / 2 - 24 * u);
-        prev.set(cx - gap - 32 * u, cy - 32 * u, cx - gap + 32 * u, cy + 32 * u);
-        play.set(cx - 34 * u, cy - 34 * u, cx + 34 * u, cy + 34 * u);
-        next.set(cx + gap - 32 * u, cy - 32 * u, cx + gap + 32 * u, cy + 32 * u);
+        boolean sides = s.leftIcon != null || s.rightIcon != null;
+        float[] b = band(cy - 29 * u, cy + 29 * u, s);
+        float k = Math.min(1, (b[1] - b[0]) / ((sides ? 312 : 200) * u)) * u, cx = (b[0] + b[1]) / 2;
+        round(c, s, prev, cx - 70 * k, cy, k);
+        skip(c, cx - 70 * k, cy, -8 * k);
+        round(c, s, play, cx, cy, k);
+        playGlyph(c, cx, cy, 10 * k, s.playing);
+        round(c, s, next, cx + 70 * k, cy, k);
+        skip(c, cx + 70 * k, cy, 8 * k);
+        side(c, s, left, s.leftIcon, cx - 135 * k, cy, k);
+        side(c, s, right, s.rightIcon, cx + 135 * k, cy, k);
+    }
+
+    private void round(Canvas c, Scene s, RectF hit, float x, float y, float k) {
+        hit.set(x - 34 * k, y - 36 * k, x + 34 * k, y + 36 * k);
+        boolean down = hit.contains(s.pressX, s.pressY);
+        fill.setColor(down ? 0x66FFFFFF : 0x2BFFFFFF);
+        c.drawCircle(x, y, 30 * k, fill);
         fill.setColor(0xFFFFFFFF);
-        c.drawCircle(cx, cy, 30 * u, fill);
-        fill.setColor(0xFF000000);
-        playGlyph(c, cx, cy, 11 * u, s.playing);
-        fill.setColor(0xFFFFFFFF);
-        skip(c, cx - gap, cy, -11 * u);
-        skip(c, cx + gap, cy, 11 * u);
+    }
+
+    private void side(Canvas c, Scene s, RectF hit, Bitmap icon, float x, float y, float k) {
+        if (icon == null) return;
+        hit.set(x - 28 * k, y - 36 * k, x + 28 * k, y + 36 * k);
+        if (hit.contains(s.pressX, s.pressY)) {
+            fill.setColor(0x40FFFFFF);
+            c.drawCircle(x, y, 24 * k, fill);
+        }
+        src.set(0, 0, icon.getWidth(), icon.getHeight());
+        dst.set(x - 16 * k, y - 16 * k, x + 16 * k, y + 16 * k);
+        c.drawBitmap(icon, src, dst, image);
+    }
+
+    private void soften(float r, boolean on) {
+        fill.setStyle(on ? Paint.Style.FILL_AND_STROKE : Paint.Style.FILL);
+        fill.setStrokeJoin(Paint.Join.ROUND);
+        fill.setStrokeWidth(on ? r * 0.3f : 0);
     }
 
     private void playGlyph(Canvas c, float x, float y, float r, boolean playing) {
+        soften(r, true);
         if (playing) {
-            c.drawRect(x - r * 0.75f, y - r, x - r * 0.2f, y + r, fill);
-            c.drawRect(x + r * 0.2f, y - r, x + r * 0.75f, y + r, fill);
+            c.drawRect(x - r * 0.62f, y - r * 0.85f, x - r * 0.42f, y + r * 0.85f, fill);
+            c.drawRect(x + r * 0.42f, y - r * 0.85f, x + r * 0.62f, y + r * 0.85f, fill);
         } else {
-            triangle(c, x - r * 0.6f, x + r, y, r);
+            triangle(c, x - r * 0.55f, x + r * 0.85f, y, r * 0.9f);
         }
+        soften(r, false);
     }
 
     private void triangle(Canvas c, float from, float to, float y, float r) {
@@ -145,16 +190,19 @@ final class Renderer {
         c.drawPath(p, fill);
     }
 
+    /** Negative r points backwards. */
     private void skip(Canvas c, float x, float y, float r) {
         float a = Math.abs(r);
-        triangle(c, x - r, x + r * 0.7f, y, a);
-        float bar = x + r * 0.85f;
-        c.drawRect(bar - a * 0.15f, y - a, bar + a * 0.15f, y + a, fill);
+        soften(a, true);
+        triangle(c, x - r * 0.75f, x + r * 0.5f, y, a * 0.85f);
+        float bar = x + r * 0.95f;
+        c.drawRect(bar - a * 0.03f, y - a * 0.9f, bar + a * 0.03f, y + a * 0.9f, fill);
+        soften(a, false);
     }
 
     private void drawPill(Canvas c, Scene s) {
         float height = 52 * u;
-        float top = s.music ? 0.24f * h : h - height - 24 * u;
+        float top = s.music ? songTop(s) - height - 6 * u : h - height - 24 * u;
         float[] b = band(top, top + height, s);
         float width = Math.min(b[1] - b[0], 290 * u), mid = (b[0] + b[1]) / 2;
         pill.set(mid - width / 2, top, mid + width / 2, top + height);
@@ -322,6 +370,6 @@ final class Renderer {
     static String time(long ms) {
         long s = Math.max(0, ms) / 1000;
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+                : String.format(Locale.ROOT, "%02d:%02d", s / 60, s % 60);
     }
 }

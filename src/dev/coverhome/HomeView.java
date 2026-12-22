@@ -10,6 +10,7 @@ import android.graphics.Canvas;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.os.BatteryManager;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -138,6 +139,9 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
             case MotionEvent.ACTION_DOWN:
                 downX = x;
                 downY = y;
+                scene.pressX = x;
+                scene.pressY = y;
+                invalidate();
                 seeking = now.canSeek() && renderer.seek.contains(x, y);
                 if (seeking) seekAt(x);
                 break;
@@ -146,9 +150,10 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
                 break;
             case MotionEvent.ACTION_CANCEL:
                 seeking = false;
-                invalidate();
+                release();
                 break;
             case MotionEvent.ACTION_UP:
+                release();
                 if (seeking) {
                     now.seek(seekTo);
                     seeking = false;
@@ -163,11 +168,25 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
         return true;
     }
 
+    private void release() {
+        scene.pressX = -1;
+        scene.pressY = -1;
+        invalidate();
+    }
+
     private void tap(float x, float y) {
+        for (RectF r : new RectF[]{renderer.prev, renderer.play, renderer.next, renderer.left, renderer.right,
+                renderer.song, renderer.pill}) {
+            if (r.contains(x, y)) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        }
         if (renderer.prev.contains(x, y)) now.previous();
         else if (renderer.play.contains(x, y)) now.toggle();
         else if (renderer.next.contains(x, y)) now.next();
-        else if (renderer.pill.contains(x, y)) {
+        else if (renderer.left.contains(x, y)) now.side(0);
+        else if (renderer.right.contains(x, y)) now.side(1);
+        else if (renderer.song.contains(x, y)) {
+            if (now.openPlayer(getContext())) host.close();
+        } else if (renderer.pill.contains(x, y)) {
             if (scene.pillPlay) now.toggle();
             else if (now.openPill(getContext())) host.close();
         }

@@ -7,7 +7,7 @@ import android.graphics.Typeface;
 import java.io.File;
 
 final class Settings {
-    static final String ENABLED = "enabled", OVERLAY = "overlay", SWIPE_HOME = "swipeHome";
+    static final String ENABLED = "enabled", OVERLAY = "overlay", SWIPE_HOME = "swipeHome", SWAP_SIDES = "swapSides";
     static final String COVER_W = "coverW", COVER_H = "coverH", WALLPAPER_VERSION = "wallpaperVersion";
 
     private Settings() {}

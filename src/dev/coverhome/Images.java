@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -57,6 +58,19 @@ final class Images {
         } catch (IOException | RuntimeException e) {
             return false;
         }
+    }
+
+    /** Average cover colour, kept dark enough to sit inside the white slider ring. */
+    static int tint(Bitmap b) {
+        if (b == null) return 0xFF26304A;
+        Bitmap soft = b.copy(Bitmap.Config.ARGB_8888, false);
+        if (soft == null) return 0xFF26304A;
+        Bitmap one = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(soft, 16, 16, true), 1, 1, true);
+        float[] hsv = new float[3];
+        Color.colorToHSV(one.getPixel(0, 0), hsv);
+        hsv[1] = Math.min(1, hsv[1] * 1.4f);
+        hsv[2] = Math.max(0.25f, Math.min(0.5f, hsv[2]));
+        return Color.HSVToColor(hsv);
     }
 
     static Bitmap icon(Drawable d) {

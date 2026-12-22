@@ -3,6 +3,8 @@ package dev.coverhome;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
@@ -17,7 +19,9 @@ import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Main-thread holder of what the cover shows; fed by CoverService, read by HomeView. */
 final class NowPlaying {
@@ -35,7 +39,11 @@ final class NowPlaying {
     private StatusBarNotification[] notifications = {};
     private MediaController current;
     private Context context;
-    private Bitmap art;
+    private Bitmap art, tinted;
+    private int tint = 0xFF26304A;
+    private final Runnable[] sideActions = new Runnable[2];
+    private final Bitmap[] sideIcons = new Bitmap[2];
+    private final Map<String, Bitmap> iconCache = new HashMap<>();
     private String artKey = "";
     private long pausedAt = -PAUSE_GRACE_MS;
     private boolean wasPlaying;
@@ -126,6 +134,7 @@ final class NowPlaying {
         }
         wasPlaying = on;
         loadArt();
+        loadSides();
         notifyAll.run();
     }
 
@@ -167,6 +176,112 @@ final class NowPlaying {
                 });
             }
         }).start();
+    }
+
+    private StatusBarNotification mediaNotification() {
+        if (current == null) return null;
+        for (StatusBarNotification n : notifications) {
+            if (n.getPackageName().equals(current.getPackageName())
+                    && n.getNotification().extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return n;
+        }
+        return null;
+    }
+
+    /** The player's own extra buttons (like, close, shuffle...), from its session or else its notification. */
+    private void loadSides() {
+        int n = 0;
+        sideActions[0] = sideActions[1] = null;
+        sideIcons[0] = sideIcons[1] = null;
+        if (current == null) return;
+        final MediaController player = current;
+        PlaybackState st = player.getPlaybackState();
+        if (st != null) {
+            for (final PlaybackState.CustomAction a : st.getCustomActions()) {
+                Bitmap icon = sessionIcon(player.getPackageName(), a.getIcon());
+                if (n == 2 || icon == null) continue;
+                sideIcons[n] = icon;
+                sideActions[n++] = new Runnable() {
+                    @Override
+                    public void run() {
+                        player.getTransportControls().sendCustomAction(a, a.getExtras());
+                    }
+                };
+            }
+        }
+        StatusBarNotification s = mediaNotification();
+        if (n > 0 || s == null || s.getNotification().actions == null) return;
+        int[] compact = s.getNotification().extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS);
+        Notification.Action[] all = s.getNotification().actions;
+        // The compact set is normally previous, play and next, which already have their own buttons.
+        if (compact == null || compact.length < 3) return;
+        for (int i = 0; i < all.length && n < 2; i++) {
+            boolean main = false;
+            for (int k : compact) main |= k == i;
+            final PendingIntent intent = all[i].actionIntent;
+            if (main || intent == null || all[i].getIcon() == null) continue;
+            sideIcons[n] = Images.icon(all[i].getIcon().loadDrawable(context));
+            if (sideIcons[n] == null) continue;
+            sideActions[n++] = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        intent.send();
+                    } catch (PendingIntent.CanceledException e) {
+                        EventLog.add("player button: " + e);
+                    }
+                }
+            };
+        }
+    }
+
+    private Bitmap sessionIcon(String pkg, int id) {
+        String key = pkg + id;
+        if (!iconCache.containsKey(key)) {
+            Bitmap b = null;
+            try {
+                b = Images.icon(context.getPackageManager().getResourcesForApplication(pkg).getDrawable(id, null));
+            } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+                EventLog.add("player icon: " + e);
+            }
+            iconCache.put(key, b);
+        }
+        return iconCache.get(key);
+    }
+
+    private int sideIndex(int position) {
+        return Settings.prefs(context).getBoolean(Settings.SWAP_SIDES, false) ? 1 - position : position;
+    }
+
+    void side(int position) {
+        Runnable r = context == null ? null : sideActions[sideIndex(position)];
+        if (r != null) r.run();
+    }
+
+    boolean openPlayer(Context c) {
+        if (current == null) return false;
+        PendingIntent i = current.getSessionActivity();
+        StatusBarNotification s = mediaNotification();
+        if (i == null && s != null) i = s.getNotification().contentIntent;
+        if (i != null && open(c, i)) return true;
+        Intent launch = c.getPackageManager().getLaunchIntentForPackage(current.getPackageName());
+        if (launch == null) return false;
+        try {
+            c.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Compat.launchOn(CoverService.COVER));
+            return true;
+        } catch (RuntimeException e) {
+            EventLog.add("player: " + e);
+            return false;
+        }
+    }
+
+    private static boolean open(Context c, PendingIntent i) {
+        try {
+            i.send(c, 0, null, null, null, null, Compat.launchOn(CoverService.COVER));
+            return true;
+        } catch (PendingIntent.CanceledException | RuntimeException e) {
+            EventLog.add("open: " + e);
+            return false;
+        }
     }
 
     private static Bitmap first(MediaMetadata m, String... keys) {
@@ -236,6 +351,13 @@ final class NowPlaying {
         s.music = m != null
                 && (s.playing || SystemClock.elapsedRealtime() - pausedAt < PAUSE_GRACE_MS);
         s.art = art;
+        if (tinted != art) {
+            tinted = art;
+            tint = Images.tint(art);
+        }
+        s.tint = tint;
+        s.leftIcon = context == null ? null : sideIcons[sideIndex(0)];
+        s.rightIcon = context == null ? null : sideIcons[sideIndex(1)];
         s.title = m == null ? "" : text(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
         s.artist = m == null ? "" : text(m, MediaMetadata.METADATA_KEY_ARTIST,
                 MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
@@ -307,13 +429,6 @@ final class NowPlaying {
 
     boolean openPill(Context c) {
         PendingIntent i = pill == null ? null : pill.getNotification().contentIntent;
-        if (i == null) return false;
-        try {
-            i.send(c, 0, null, null, null, null, Compat.launchOn(CoverService.COVER));
-            return true;
-        } catch (PendingIntent.CanceledException | RuntimeException e) {
-            EventLog.add("pill: " + e);
-            return false;
-        }
+        return i != null && open(c, i);
     }
 }
