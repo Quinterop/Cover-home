@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -20,18 +21,20 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class ClockEditorActivity extends Activity {
-    private static final int PICK_FONT = 1, MIN_SIZE = 24, MAX_SIZE = 220;
+    private static final int PICK_FONT = 1, MIN_SIZE = 24, MAX_SIZE = 220,
+            MIN_BATTERY = 14, MAX_BATTERY = 80;
     private static final int[] COLORS = {0xFFFFFFFF, 0xFF000000, 0xFFFFD27A, 0xFFFF8A65, 0xFFFF6B8B,
             0xFFB39DFF, 0xFF7FB8FF, 0xFF7CE0C3, 0xFFB6E36B};
 
     private ClockStyle clock;
     private boolean music;
     private Preview preview;
-    private SeekBar size;
+    private SeekBar size, batterySize;
     private float d;
 
     private final class Preview extends HomeView {
         private float grabX, grabY;
+        private boolean onBattery;
 
         Preview(Context c) {
             super(c, null);
@@ -71,12 +74,19 @@ public class ClockEditorActivity extends Activity {
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            ClockStyle.Place at = music ? clock.music : clock.idle;
-            float cx = (renderer.clock.left + renderer.clock.right) / 2, cy = renderer.clock.centerY();
+            RectF bat = renderer.battery;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                float slop = px(14);
+                onBattery = bat.right > bat.left && e.getX() > bat.left - slop && e.getX() < bat.right + slop
+                        && e.getY() > bat.top - slop && e.getY() < bat.bottom + slop;
+            }
+            ClockStyle.Place at = onBattery ? batteryPlace() : clockPlace();
+            RectF box = onBattery ? bat : renderer.clock;
+            float cx = (box.left + box.right) / 2, cy = box.centerY();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     getParent().requestDisallowInterceptTouchEvent(true);
-                    boolean on = renderer.clock.contains(e.getX(), e.getY());
+                    boolean on = onBattery || box.contains(e.getX(), e.getY());
                     grabX = on ? cx - e.getX() : 0;
                     grabY = on ? cy - e.getY() : 0;
                     break;
@@ -114,7 +124,7 @@ public class ClockEditorActivity extends Activity {
         root.addView(scroll);
         setContentView(root);
 
-        heading(col, "Drag the clock in the preview. Each screen keeps its own position and size.");
+        heading(col, "Drag the clock or battery in the preview. Each screen keeps its own positions and sizes.");
         LinearLayout screens = row(col);
         choice(screens, "Wallpaper screen", null, new Runnable() {
             @Override
@@ -129,7 +139,7 @@ public class ClockEditorActivity extends Activity {
             }
         });
 
-        heading(col, "Size");
+        heading(col, "Clock size");
         size = new SeekBar(this);
         size.setMax(MAX_SIZE - MIN_SIZE);
         size.setProgress(Math.round(clock.idle.size) - MIN_SIZE);
@@ -137,7 +147,7 @@ public class ClockEditorActivity extends Activity {
             @Override
             public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (!user) return;
-                (music ? clock.music : clock.idle).size = v + MIN_SIZE;
+                clockPlace().size = v + MIN_SIZE;
                 preview.invalidate();
             }
 
@@ -151,7 +161,7 @@ public class ClockEditorActivity extends Activity {
         });
         col.addView(size);
 
-        heading(col, "Style");
+        heading(col, "Clock style");
         LinearLayout layouts = row(col);
         for (int i = 0; i < ClockStyle.LAYOUTS.length; i++) {
             final int n = i;
@@ -164,7 +174,7 @@ public class ClockEditorActivity extends Activity {
             });
         }
 
-        heading(col, "Font");
+        heading(col, "Clock font");
         LinearLayout fonts = row(col);
         choice(fonts, "Import file\u2026", null, new Runnable() {
             @Override
@@ -183,27 +193,8 @@ public class ClockEditorActivity extends Activity {
             });
         }
 
-        heading(col, "Color");
-        LinearLayout colors = row(col);
-        for (final int c : COLORS) {
-            View swatch = new View(this);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(c);
-            g.setStroke(px(1), 0xFF888888);
-            swatch.setBackground(g);
-            swatch.setContentDescription("Color " + Integer.toHexString(c & 0xFFFFFF));
-            swatch.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    clock.color = c;
-                    save();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(48), px(48));
-            lp.setMargins(0, px(4), px(12), px(4));
-            colors.addView(swatch, lp);
-        }
+        heading(col, "Clock color");
+        swatches(col, false);
 
         check(col, "Date", clock.date, new Flag() {
             @Override
@@ -235,6 +226,89 @@ public class ClockEditorActivity extends Activity {
                 clock.inMusic = on;
             }
         });
+
+        heading(col, "Battery size");
+        batterySize = new SeekBar(this);
+        batterySize.setMax(MAX_BATTERY - MIN_BATTERY);
+        batterySize.setProgress(Math.round(clock.batteryIdle.size) - MIN_BATTERY);
+        batterySize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int v, boolean user) {
+                if (!user) return;
+                batteryPlace().size = v + MIN_BATTERY;
+                preview.invalidate();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+                save();
+            }
+        });
+        col.addView(batterySize);
+        heading(col, "Battery color");
+        swatches(col, true);
+        check(col, "Battery pill (off: number only)", clock.batteryPill, new Flag() {
+            @Override
+            public void set(boolean on) {
+                clock.batteryPill = on;
+            }
+        });
+        check(col, "Show battery on the wallpaper screen", clock.battery, new Flag() {
+            @Override
+            public void set(boolean on) {
+                clock.battery = on;
+            }
+        });
+        check(col, "Show battery on the music screen", clock.batteryInMusic, new Flag() {
+            @Override
+            public void set(boolean on) {
+                clock.batteryInMusic = on;
+            }
+        });
+    }
+
+    private ClockStyle.Place clockPlace() {
+        return music ? clock.music : clock.idle;
+    }
+
+    private ClockStyle.Place batteryPlace() {
+        return music ? clock.batteryMusic : clock.batteryIdle;
+    }
+
+    private void swatches(LinearLayout col, final boolean battery) {
+        LinearLayout colors = row(col);
+        if (battery) {
+            choice(colors, "Auto", null, new Runnable() {
+                @Override
+                public void run() {
+                    clock.batteryColor = ClockStyle.AUTO;
+                    save();
+                }
+            });
+        }
+        for (final int c : COLORS) {
+            View swatch = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(c);
+            g.setStroke(px(1), 0xFF888888);
+            swatch.setBackground(g);
+            swatch.setContentDescription("Color " + Integer.toHexString(c & 0xFFFFFF));
+            swatch.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (battery) clock.batteryColor = c;
+                    else clock.color = c;
+                    save();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(48), px(48));
+            lp.setMargins(0, px(4), px(12), px(4));
+            colors.addView(swatch, lp);
+        }
     }
 
     private interface Flag {
@@ -248,7 +322,8 @@ public class ClockEditorActivity extends Activity {
 
     private void selectScreen(boolean m) {
         music = m;
-        size.setProgress(Math.round((m ? clock.music : clock.idle).size) - MIN_SIZE);
+        size.setProgress(Math.round(clockPlace().size) - MIN_SIZE);
+        batterySize.setProgress(Math.round(batteryPlace().size) - MIN_BATTERY);
         preview.invalidate();
     }
 

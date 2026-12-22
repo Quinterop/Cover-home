@@ -24,6 +24,11 @@ final class ClockStyle {
 
     final Place idle = new Place(0.5f, 0.38f, 96);
     final Place music = new Place(0.5f, 0.13f, 40);
+    static final int AUTO = 0;
+    final Place batteryIdle = new Place(0.5f, 0.07f, 24);
+    final Place batteryMusic = new Place(0.9f, 0.07f, 20);
+    int batteryColor = AUTO;
+    boolean battery = true, batteryInMusic, batteryPill = true;
     int layout = ONE_LINE;
     int color = 0xFFFFFFFF;
     String font = FONTS[0];

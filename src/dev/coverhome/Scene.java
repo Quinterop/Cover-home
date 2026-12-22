@@ -10,7 +10,7 @@ final class Scene {
     ClockStyle clock = new ClockStyle();
     List<Rect> cutouts = new ArrayList<>();
     Bitmap wallpaper, art, pillIcon;
-    boolean music, playing, pillPlay;
+    boolean music, playing, pillPlay, charging;
     String title = "", artist = "", pillTitle, pillText = "", date = "";
     float pillProgress = -1;
     long position, duration;

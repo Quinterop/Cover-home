@@ -13,7 +13,7 @@ import android.graphics.Typeface;
 import java.util.Locale;
 
 final class Renderer {
-    final RectF clock = new RectF(), pill = new RectF(), seek = new RectF(), track = new RectF();
+    final RectF clock = new RectF(), battery = new RectF(), pill = new RectF(), seek = new RectF(), track = new RectF();
     final RectF prev = new RectF(), play = new RectF(), next = new RectF();
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -30,17 +30,13 @@ final class Renderer {
         w = width;
         h = height;
         u = Math.min(w, h) / 360f;
-        for (RectF r : new RectF[]{clock, pill, seek, track, prev, play, next}) r.set(0, 0, 0, 0);
+        for (RectF r : new RectF[]{clock, battery, pill, seek, track, prev, play, next}) r.set(0, 0, 0, 0);
         c.drawColor(0xFF000000);
         Bitmap back = s.music && s.art != null ? s.art : s.wallpaper;
         if (back != null) cover(c, back);
         if (s.music) drawMusic(c, s);
         if (!s.music || s.clock.inMusic) drawClock(c, s);
-        if (s.battery >= 0 && !s.music) {
-            label(17, 0xCCFFFFFF, Typeface.DEFAULT, Paint.Align.CENTER);
-            float[] b = band(14 * u, 36 * u, s);
-            c.drawText(s.battery + "%", (b[0] + b[1]) / 2, 32 * u, text);
-        }
+        if (s.battery >= 0 && (s.music ? s.clock.batteryInMusic : s.clock.battery)) drawBattery(c, s);
         if (s.pillTitle != null) drawPill(c, s);
     }
 
@@ -189,6 +185,65 @@ final class Renderer {
             fill.setColor(0xFFFFFFFF);
             c.drawRect(dst, fill);
         }
+    }
+
+    private void drawBattery(Canvas c, Scene s) {
+        ClockStyle k = s.clock;
+        ClockStyle.Place at = s.music ? k.batteryMusic : k.batteryIdle;
+        int color = k.batteryColor != ClockStyle.AUTO ? k.batteryColor
+                : s.charging ? 0xFF3DDC84 : s.battery <= 15 ? 0xFFFF5A4F : 0xFFFFFFFF;
+        float height = at.size * u, r = height / 2;
+        String number = k.batteryPill ? String.valueOf(s.battery) : s.battery + "%";
+        label(at.size * (k.batteryPill ? 0.74f : 1f), color, bold, Paint.Align.LEFT);
+        float numberW = text.measureText(number), boltW = s.charging ? height * 0.42f : 0;
+        float content = numberW + boltW;
+        float width = k.batteryPill ? Math.max(height * 1.75f, content + height * 0.7f) : content;
+        float cx = clamp(at.x * w, width / 2 + 8 * u, w - width / 2 - 8 * u);
+        float cy = clamp(at.y * h, r + 8 * u, h - r - 8 * u);
+        battery.set(cx - width / 2, cy - r, cx + width / 2, cy + r);
+        float x = cx - content / 2;
+        if (!k.batteryPill) {
+            batteryLabel(c, number, x, cy, numberW, height, color, s.charging);
+            return;
+        }
+
+        float level = battery.left + width * Math.min(100, s.battery) / 100f;
+        fill.setColor(0x99000000);
+        c.drawRoundRect(battery, r, r, fill);
+        fill.setColor(color & 0x00FFFFFF | 0x33000000);
+        c.drawRoundRect(battery, r, r, fill);
+        c.save();
+        c.clipRect(battery.left, battery.top, level, battery.bottom);
+        fill.setColor(color);
+        c.drawRoundRect(battery, r, r, fill);
+        batteryLabel(c, number, x, cy, numberW, height, bright(color) ? 0xFF000000 : 0xFFFFFFFF, s.charging);
+        c.restore();
+        c.save();
+        c.clipRect(level, battery.top, battery.right, battery.bottom);
+        batteryLabel(c, number, x, cy, numberW, height, 0xFFFFFFFF, s.charging);
+        c.restore();
+    }
+
+    private void batteryLabel(Canvas c, String number, float x, float cy, float numberW, float height, int color,
+            boolean charging) {
+        text.setColor(color);
+        c.drawText(number, x, cy + text.getTextSize() * 0.36f, text);
+        if (!charging) return;
+        float bx = x + numberW + height * 0.24f, a = height * 0.3f;
+        Path p = new Path();
+        p.moveTo(bx + a * 0.25f, cy - a);
+        p.lineTo(bx - a * 0.55f, cy + a * 0.15f);
+        p.lineTo(bx - a * 0.02f, cy + a * 0.15f);
+        p.lineTo(bx - a * 0.25f, cy + a);
+        p.lineTo(bx + a * 0.55f, cy - a * 0.2f);
+        p.lineTo(bx + a * 0.02f, cy - a * 0.2f);
+        p.close();
+        fill.setColor(color);
+        c.drawPath(p, fill);
+    }
+
+    private static boolean bright(int c) {
+        return (c >> 16 & 255) * 0.299f + (c >> 8 & 255) * 0.587f + (c & 255) * 0.114f > 110;
     }
 
     private void drawClock(Canvas c, Scene s) {

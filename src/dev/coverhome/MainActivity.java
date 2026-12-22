@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_WALLPAPER);
             }
         });
-        button(col, "Edit clock", new View.OnClickListener() {
+        button(col, "Edit clock and battery", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivity(new Intent(MainActivity.this, ClockEditorActivity.class));

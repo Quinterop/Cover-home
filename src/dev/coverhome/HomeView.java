@@ -1,13 +1,15 @@
 package dev.coverhome;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.os.BatteryManager;
-import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -28,7 +30,16 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
     private final Calendar calendar = Calendar.getInstance();
     private final SimpleDateFormat date = new SimpleDateFormat("EEE d MMM", Locale.getDefault());
     private int wallpaperVersion = -1;
-    private long batteryRead = -60_000;
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int max = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            scene.battery = level < 0 || max <= 0 ? -1 : Math.round(level * 100f / max);
+            scene.charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            invalidate();
+        }
+    };
     private float downX, downY;
     private boolean seeking;
     private long seekTo;
@@ -43,6 +54,8 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         now.listen(this);
+        getContext().getApplicationContext().registerReceiver(batteryReceiver,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         Settings.prefs(getContext()).registerOnSharedPreferenceChangeListener(this);
         if (getDisplay() != null) scene.cutouts = new ArrayList<>(Compat.cutouts(getDisplay()));
         reload();
@@ -52,6 +65,7 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         now.unlisten(this);
+        getContext().getApplicationContext().unregisterReceiver(batteryReceiver);
         Settings.prefs(getContext()).unregisterOnSharedPreferenceChangeListener(this);
     }
 
@@ -95,12 +109,6 @@ class HomeView extends View implements NowPlaying.Listener, SharedPreferences.On
         scene.minute = calendar.get(Calendar.MINUTE);
         scene.second = calendar.get(Calendar.SECOND);
         scene.date = date.format(calendar.getTime());
-        long t = SystemClock.elapsedRealtime();
-        if (t - batteryRead > 30_000) {
-            batteryRead = t;
-            scene.battery = ((BatteryManager) getContext().getSystemService(Context.BATTERY_SERVICE))
-                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        }
         fill();
         renderer.draw(c, getWidth(), getHeight(), scene);
 

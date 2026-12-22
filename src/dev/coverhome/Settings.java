@@ -38,6 +38,12 @@ final class Settings {
         ClockStyle k = new ClockStyle();
         read(p, "idle", k.idle);
         read(p, "music", k.music);
+        read(p, "batteryIdle", k.batteryIdle);
+        read(p, "batteryMusic", k.batteryMusic);
+        k.batteryColor = p.getInt("batteryColor", k.batteryColor);
+        k.battery = p.getBoolean("battery", k.battery);
+        k.batteryInMusic = p.getBoolean("batteryInMusic", k.batteryInMusic);
+        k.batteryPill = p.getBoolean("batteryPill", k.batteryPill);
         k.layout = p.getInt("layout", k.layout);
         k.color = p.getInt("color", k.color);
         k.font = p.getString("font", k.font);
@@ -54,6 +60,10 @@ final class Settings {
         SharedPreferences.Editor e = prefs(c).edit();
         write(e, "idle", k.idle);
         write(e, "music", k.music);
+        write(e, "batteryIdle", k.batteryIdle);
+        write(e, "batteryMusic", k.batteryMusic);
+        e.putInt("batteryColor", k.batteryColor).putBoolean("battery", k.battery)
+                .putBoolean("batteryInMusic", k.batteryInMusic).putBoolean("batteryPill", k.batteryPill);
         e.putInt("layout", k.layout).putInt("color", k.color).putString("font", k.font)
                 .putBoolean("date", k.date).putBoolean("outline", k.outline).putBoolean("shadow", k.shadow)
                 .putBoolean("h24", k.h24).putBoolean("inMusic", k.inMusic).apply();
