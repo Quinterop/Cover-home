@@ -35,7 +35,7 @@ L'horloge et la batterie se déplacent, se redimensionnent et changent de couleu
 
 Il faut un Galaxy Z Flip sous Android 12 ou plus récent. Le projet vise One UI 9.
 
-1. Compilez l'APK (voir plus bas), puis installez-le : `adb install CoverHome.apk`.
+1. Téléchargez l'APK depuis les [versions publiées](https://github.com/Quinterop/cover-home/releases/latest), puis ouvrez-le sur le téléphone ou installez-le avec `adb install`.
 2. Ouvrez Cover Home et autorisez l'**affichage par-dessus les autres applications**, puis l'**accès aux notifications**. Si une option est grisée, ouvrez la page d'informations de l'application, puis ⋮ > **Autoriser les paramètres restreints**.
 3. Touchez **Choose wallpaper** pour le fond d'écran, puis **Edit clock and battery** pour la disposition.
 4. Activez **Show on the cover after unlocking**.
@@ -109,7 +109,7 @@ The clock and battery can be moved, resized and recolored. The clock has three s
 
 You need a Galaxy Z Flip on Android 12 or later. The project targets One UI 9.
 
-1. Build the APK (see below), then install it: `adb install CoverHome.apk`.
+1. Download the APK from the [latest release](https://github.com/Quinterop/cover-home/releases/latest), then open it on the phone or install it with `adb install`.
 2. Open Cover Home and allow **Appear on top**, then **Notification access**. If either is greyed out, open the app's info page, then ⋮ > **Allow restricted settings**.
 3. Tap **Choose wallpaper**, then **Edit clock and battery** to arrange the screen.
 4. Turn on **Show on the cover after unlocking**.
